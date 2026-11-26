@@ -11,7 +11,7 @@ export function WorkoutHeader({ title, fallbackPath = '/workouts' }: { title: st
     <View style={styles.row}>
       <AppPressable accessibilityRole="button" accessibilityLabel="Voltar" pressedScale={0.9} style={styles.back}
         onPress={() => { if (router.canGoBack()) router.back(); else router.replace(fallbackPath); }}>
-        <Ionicons name="arrow-back" size={sizes.icon} color={colors.text} />
+        <Ionicons name="arrow-back" size={sizes.icon} color={colors.primary} />
       </AppPressable>
       <AppText variant="title" accessibilityRole="header" style={styles.title}>{title}</AppText>
     </View>
@@ -21,5 +21,5 @@ export function WorkoutHeader({ title, fallbackPath = '/workouts' }: { title: st
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   title: { flex: 1 },
-  back: { width: sizes.touchTarget, height: sizes.touchTarget, borderRadius: radii.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  back: { width: sizes.touchTarget, height: sizes.touchTarget, borderRadius: radii.pill, backgroundColor: colors.primaryMuted, alignItems: 'center', justifyContent: 'center' },
 });

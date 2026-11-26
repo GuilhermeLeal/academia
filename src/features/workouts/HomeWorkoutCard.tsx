@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 
 import { AnimatedReveal } from '@/components/AnimatedReveal';
 import { AppButton } from '@/components/AppButton';
@@ -15,7 +15,7 @@ export function HomeWorkoutCard() {
   const contentKey = `${status}:${activeSession?.id ?? workout?.id ?? selection?.kind ?? 'none'}`;
   return (
     <AnimatedReveal key={contentKey} distance={4} duration={160}>
-      <AppCard>
+      <AppCard style={styles.card}>
       <AppText variant="eyebrow" tone="primary">SEU TREINO</AppText>
       {status === 'loading' ? <ActivityIndicator color={colors.primary} /> : status === 'error' || !selection ? <>
         <AppText tone="secondary">Não foi possível consultar seus treinos.</AppText>
@@ -28,7 +28,7 @@ export function HomeWorkoutCard() {
       </> : workout ? <>
         <AppText variant="title">{workout.name}</AppText>
         {workout.description && <AppText tone="secondary" numberOfLines={3}>{workout.description}</AppText>}
-        <AppText variant="label">{workout.exerciseCount} exercícios</AppText>
+        <AppText variant="label" tone="primary">{workout.exerciseCount} exercícios</AppText>
         <AppButton title="Ver treino" onPress={() => router.push({ pathname: '/workout/[id]', params: { id: workout.id } })} />
         <AppText variant="caption" tone="secondary">Próximo treino da sua sequência.</AppText>
       </> : <>
@@ -40,3 +40,7 @@ export function HomeWorkoutCard() {
     </AnimatedReveal>
   );
 }
+
+const styles = StyleSheet.create({
+  card: { backgroundColor: colors.primaryMuted, borderColor: colors.borderAccent },
+});

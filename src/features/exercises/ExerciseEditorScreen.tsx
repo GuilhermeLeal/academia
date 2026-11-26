@@ -139,8 +139,8 @@ function ExerciseEditorForm({ id }: { id?: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   field: { gap: spacing.sm },
-  input: { ...typography.body, minHeight: sizes.button, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, color: colors.text, backgroundColor: colors.surface, borderWidth: sizes.border, borderColor: colors.border, borderRadius: radii.md },
+  input: { ...typography.body, minHeight: sizes.button, paddingHorizontal: spacing.lg, paddingVertical: spacing.md, color: colors.text, backgroundColor: colors.surfaceRaised, borderWidth: sizes.border, borderColor: colors.border, borderRadius: radii.md },
   feedback: { gap: spacing.lg, paddingVertical: spacing.xxl },
 });

@@ -6,7 +6,7 @@ import type { TextProps } from 'react-native';
 
 type Props = TextProps & {
   variant?: keyof typeof typography;
-  tone?: 'default' | 'secondary' | 'primary' | 'onPrimary' | 'danger';
+  tone?: 'default' | 'secondary' | 'primary' | 'onPrimary' | 'success' | 'danger';
 };
 
 const tones = {
@@ -14,6 +14,7 @@ const tones = {
   secondary: colors.textSecondary,
   primary: colors.primary,
   onPrimary: colors.onPrimary,
+  success: colors.success,
   danger: colors.danger,
 };
 

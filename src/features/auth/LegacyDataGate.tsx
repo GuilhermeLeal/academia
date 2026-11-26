@@ -74,7 +74,7 @@ function GateMessage({ children }: PropsWithChildren) {
 
 const styles = StyleSheet.create({
   screen: {
-    flex: 1, justifyContent: 'center', backgroundColor: colors.background,
+    flex: 1, justifyContent: 'center', backgroundColor: colors.screenBackground,
     paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl,
   },
   card: { gap: spacing.lg },

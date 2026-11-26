@@ -73,7 +73,7 @@ function HomeWeekCard() {
             <AppText variant="caption" tone={day.isToday ? 'primary' : 'secondary'}>{day.label}</AppText>
             <View style={[styles.day, day.completed && styles.dayDone, day.isToday && !day.completed && styles.dayToday]}>
               {day.completed
-                ? <Ionicons name="checkmark" color={colors.onPrimary} size={sizes.iconSmall} />
+                ? <Ionicons name="checkmark" color={colors.success} size={sizes.iconSmall} />
                 : <View style={[styles.dayDot, day.isToday && styles.todayDot]} />}
             </View>
           </View>
@@ -94,13 +94,13 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
   greeting: { gap: spacing.xs, flex: 1 },
   avatar: { width: sizes.avatar, height: sizes.avatar, borderRadius: radii.pill, backgroundColor: colors.primaryMuted, alignItems: 'center', justifyContent: 'center' },
-  weekCard: { padding: spacing.lg },
+  weekCard: { padding: spacing.lg, backgroundColor: colors.surfaceRaised },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, flexWrap: 'wrap' },
   inline: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexShrink: 1 },
   days: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xxs },
   dayColumn: { alignItems: 'center', flex: 1, gap: spacing.sm },
-  day: { width: '100%', maxWidth: sizes.day, aspectRatio: 1, borderRadius: radii.pill, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' },
-  dayDone: { backgroundColor: colors.primary },
+  day: { width: '100%', maxWidth: sizes.day, aspectRatio: 1, borderRadius: radii.pill, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
+  dayDone: { backgroundColor: colors.successMuted },
   dayToday: { borderWidth: sizes.border, borderColor: colors.primary, backgroundColor: colors.primaryMuted },
   dayDot: { width: spacing.xs, height: spacing.xs, borderRadius: radii.pill, backgroundColor: colors.textSecondary },
   todayDot: { backgroundColor: colors.primary },

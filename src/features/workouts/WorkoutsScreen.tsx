@@ -50,7 +50,7 @@ export function WorkoutsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, alignItems: 'center' },
+  screen: { flex: 1, backgroundColor: colors.screenBackground, alignItems: 'center' },
   container: { flex: 1, width: '100%', maxWidth: sizes.contentMaxWidth },
   header: { padding: spacing.xl, gap: spacing.md },
   list: { paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl, gap: spacing.lg },

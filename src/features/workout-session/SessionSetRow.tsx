@@ -65,7 +65,7 @@ export function SessionSetRow({ setNumber, value, disabled, onChange, onToggle }
             scale: check.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
           }],
         }]}>
-          <Ionicons name="checkmark" size={sizes.icon} color={colors.onPrimary} />
+          <Ionicons name="checkmark" size={sizes.icon} color={colors.success} />
         </Animated.View>
       </AppPressable>
     </View>
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
     width: sizes.touchTarget, height: sizes.touchTarget, borderRadius: radii.pill,
     borderWidth: sizes.border, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center',
   },
-  checked: { backgroundColor: colors.primary },
+  checked: { backgroundColor: colors.successMuted, borderColor: colors.success },
   checkIcon: { position: 'absolute' },
   disabled: { opacity: opacity.disabled },
 });

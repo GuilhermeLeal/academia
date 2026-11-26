@@ -60,7 +60,7 @@ export function LibraryContent({ initialQuery = '', selection }: { initialQuery?
         <AnimatedReveal style={styles.header}>
           <ExerciseHeader title={selection ? 'Adicionar exercícios' : 'Exercícios'} library onBack={selection?.onDone} />
           <View style={[styles.search, focused && styles.searchFocused]}>
-            <Ionicons name="search-outline" color={colors.textSecondary} size={sizes.iconSmall} />
+            <Ionicons name="search-outline" color={focused ? colors.primary : colors.textSecondary} size={sizes.iconSmall} />
             <TextInput
               ref={input} value={query} onChangeText={changeQuery}
               placeholder="Pesquisar exercício..." placeholderTextColor={colors.textSecondary}
@@ -92,7 +92,7 @@ export function LibraryContent({ initialQuery = '', selection }: { initialQuery?
           initialNumToRender={10} maxToRenderPerBatch={6} windowSize={3} showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <AnimatedReveal key={`${status}:${query}`} style={styles.empty} distance={4}>
-              <Ionicons name={status === 'error' ? 'alert-circle-outline' : 'barbell-outline'} size={sizes.iconLarge} color={colors.primary} />
+              <Ionicons name={status === 'error' ? 'alert-circle-outline' : 'barbell-outline'} size={sizes.iconLarge} color={status === 'error' ? colors.danger : colors.primary} />
               <AppText variant="heading">
                 {status === 'loading' ? 'Abrindo sua biblioteca' : status === 'error' ? 'Não foi possível consultar os exercícios' : query.trim() ? 'Nenhum exercício encontrado' : 'Sua biblioteca está vazia'}
               </AppText>
@@ -122,10 +122,10 @@ export function LibraryContent({ initialQuery = '', selection }: { initialQuery?
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, alignItems: 'center' },
+  screen: { flex: 1, backgroundColor: colors.screenBackground, alignItems: 'center' },
   container: { flex: 1, width: '100%', maxWidth: sizes.contentMaxWidth },
   header: { paddingHorizontal: spacing.xl, paddingTop: spacing.lg, gap: spacing.md },
-  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.lg, minHeight: sizes.button, borderRadius: radii.md, backgroundColor: colors.surface, borderWidth: sizes.border, borderColor: colors.border },
+  search: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.lg, minHeight: sizes.button, borderRadius: radii.md, backgroundColor: colors.surfaceRaised, borderWidth: sizes.border, borderColor: colors.border },
   searchFocused: { borderColor: colors.primary },
   input: { ...typography.body, flex: 1, color: colors.text, paddingVertical: spacing.md, paddingRight: spacing.sm },
   clear: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },

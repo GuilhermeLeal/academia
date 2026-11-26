@@ -118,9 +118,9 @@ function QuickExerciseCardContent({ sessionId, exercise, onSaved, result }: Prop
           }],
         }]}>
           <View style={styles.completedCheck}>
-            <Ionicons name="checkmark" size={sizes.iconSmall} color={colors.onPrimary} />
+            <Ionicons name="checkmark" size={sizes.iconSmall} color={colors.success} />
           </View>
-          <AppText variant="caption" tone="primary">Planejamento concluído</AppText>
+          <AppText variant="caption" tone="success">Planejamento concluído</AppText>
         </Animated.View>}
         {!result.allPlannedCompleted && result.completedSetCount > 0 && (
           <AppText variant="caption" tone="secondary">{result.completedSetCount}/{result.totalSetCount} séries concluídas</AppText>
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   card: { gap: spacing.md, overflow: 'hidden' },
   completedSurface: {
     position: 'absolute', top: 0, right: 0, bottom: 0, left: 0,
-    backgroundColor: colors.primaryMuted,
+    backgroundColor: colors.successMuted,
     borderRadius: radii.lg,
   },
   header: { minHeight: sizes.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     width: sizes.icon,
     height: sizes.icon,
     borderRadius: radii.pill,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.successMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },

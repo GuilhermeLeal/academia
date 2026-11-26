@@ -128,7 +128,7 @@ function DetailedExerciseForm({ exercise, reload }: { exercise: SessionExercise;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   labels: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   setLabel: { width: spacing.xl, textAlign: 'center' },
   fieldLabel: { flex: 1, textAlign: 'center' },

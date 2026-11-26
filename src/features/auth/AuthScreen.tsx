@@ -145,9 +145,9 @@ function friendlyAuthError(cause: unknown): string {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   heading: { gap: spacing.sm },
-  form: { gap: spacing.lg },
+  form: { gap: spacing.lg, borderColor: colors.borderAccent },
   field: { gap: spacing.sm },
   input: {
     minHeight: sizes.button, borderRadius: radii.md, borderWidth: sizes.border,

@@ -14,7 +14,7 @@ export function ExerciseHeader({ title, library = false, onBack }: { title: stri
         onPress={onBack ?? (() => { if (router.canGoBack()) router.back(); else router.replace(library ? '/workouts' : '/exercises'); })}
         style={styles.back}
       >
-        <Ionicons name="arrow-back" color={colors.text} size={sizes.icon} />
+        <Ionicons name="arrow-back" color={colors.primary} size={sizes.icon} />
       </AppPressable>
       <AppText variant="title" accessibilityRole="header" style={styles.title}>{title}</AppText>
     </View>
@@ -24,5 +24,5 @@ export function ExerciseHeader({ title, library = false, onBack }: { title: stri
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   title: { flex: 1 },
-  back: { width: sizes.touchTarget, height: sizes.touchTarget, borderRadius: radii.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.surface },
+  back: { width: sizes.touchTarget, height: sizes.touchTarget, borderRadius: radii.pill, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.primaryMuted },
 });

@@ -96,7 +96,7 @@ function ActiveSessionForm({ session, reload }: { session: WorkoutSession; reloa
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.md },
   title: { flex: 1 },
 });

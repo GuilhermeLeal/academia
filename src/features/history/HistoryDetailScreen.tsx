@@ -31,7 +31,7 @@ function HistoryDetail({ id }: { id: string }) {
         </AppCard>
       ) : <>
         <View style={styles.heading}>
-          <AppText variant="eyebrow" tone="primary">TREINO CONCLUÍDO</AppText>
+          <AppText variant="eyebrow" tone="success">TREINO CONCLUÍDO</AppText>
           <AppText variant="hero" accessibilityRole="header">{session.workoutName}</AppText>
         </View>
         <AppCard style={styles.summary}>
@@ -67,7 +67,7 @@ function HistoryDetail({ id }: { id: string }) {
               {exercise.sets.map((set) => (
                 <View key={set.id} style={styles.setRow}>
                   <View style={styles.setNumber}>
-                    <AppText variant="label" tone="onPrimary">{set.setNumber}</AppText>
+                    <AppText variant="label" tone="primary">{set.setNumber}</AppText>
                   </View>
                   <AppText>{formatSetResult(set.weight, set.reps)}</AppText>
                 </View>
@@ -82,7 +82,7 @@ function HistoryDetail({ id }: { id: string }) {
 
 const styles = StyleSheet.create({
   heading: { gap: spacing.sm },
-  summary: { gap: spacing.md },
+  summary: { gap: spacing.md, backgroundColor: colors.primaryMuted, borderColor: colors.borderAccent },
   summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xl },
   summaryItem: { minWidth: 88, gap: spacing.xs },
   results: { gap: spacing.lg },
@@ -90,6 +90,6 @@ const styles = StyleSheet.create({
   setRow: { minHeight: sizes.touchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   setNumber: {
     width: sizes.iconLarge, height: sizes.iconLarge, borderRadius: radii.pill,
-    backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.primaryMuted, alignItems: 'center', justifyContent: 'center',
   },
 });

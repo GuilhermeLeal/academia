@@ -27,7 +27,7 @@ type Props = { exercise: Exercise; onPress: (exercise: Exercise) => void; onPrev
 
 export const ExerciseCard = memo(function ExerciseCard({ exercise, onPress, onPreview, selected = false, selectionMode = false }: Props) {
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, selected && styles.selectedCard]}>
       <AppPressable
         accessibilityRole="button"
         accessibilityLabel={`${exercise.name}, ${exercise.muscleGroup}${exercise.equipment ? `, ${exercise.equipment}` : ''}${exercise.isCustom ? ', personalizado' : ''}`}
@@ -59,6 +59,7 @@ const styles = StyleSheet.create({
     minHeight: sizes.exerciseRow, borderRadius: radii.md,
     backgroundColor: colors.surface, borderWidth: sizes.border, borderColor: colors.border,
   },
+  selectedCard: { backgroundColor: colors.primaryMuted, borderColor: colors.borderAccent },
   content: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   preview: { width: sizes.touchTarget, height: sizes.touchTarget, alignItems: 'center', justifyContent: 'center' },
   text: { flex: 1, gap: spacing.xs },

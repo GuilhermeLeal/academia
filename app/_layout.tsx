@@ -22,7 +22,7 @@ const navigationTheme = {
   colors: {
     ...DarkTheme.colors,
     primary: colors.primary,
-    background: colors.background,
+    background: colors.screenBackground,
     card: colors.surface,
     text: colors.text,
     border: colors.border,
@@ -71,7 +71,7 @@ function AuthenticatedRoutes({ reducedMotion }: { reducedMotion: boolean }) {
           <Stack
             screenOptions={{
               headerShown: false,
-              contentStyle: { backgroundColor: colors.background },
+              contentStyle: { backgroundColor: colors.screenBackground },
               animation: reducedMotion ? 'none' : 'simple_push',
               animationDuration: motion.screen,
               animationMatchesGesture: true,
@@ -111,6 +111,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.lg,
-    backgroundColor: colors.background,
+    backgroundColor: colors.screenBackground,
   },
 });

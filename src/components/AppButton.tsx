@@ -35,6 +35,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   primary: { backgroundColor: colors.primary },
-  secondary: { backgroundColor: colors.primaryMuted },
+  secondary: { backgroundColor: colors.secondaryButton },
   disabled: { opacity: opacity.disabled },
 });

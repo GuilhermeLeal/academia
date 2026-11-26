@@ -137,7 +137,7 @@ function WorkoutEditor({ id }: { id?: string }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   field: { gap: spacing.sm },
-  input: { ...typography.body, minHeight: sizes.button, padding: spacing.lg, backgroundColor: colors.surface, color: colors.text, borderRadius: radii.md, borderWidth: sizes.border, borderColor: colors.border },
+  input: { ...typography.body, minHeight: sizes.button, padding: spacing.lg, backgroundColor: colors.surfaceRaised, color: colors.text, borderRadius: radii.md, borderWidth: sizes.border, borderColor: colors.border },
 });

@@ -19,7 +19,7 @@ export function AppScreen({ children, bottomInset = false }: Props) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background },
+  screen: { flex: 1, backgroundColor: colors.screenBackground },
   scroll: { flexGrow: 1, alignItems: 'center' },
   content: {
     width: '100%', maxWidth: sizes.contentMaxWidth, flexGrow: 1,

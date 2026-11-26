@@ -56,7 +56,7 @@ export function AccountScreen() {
     <AppScreen>
       <AppText variant="eyebrow" tone="primary">SEU ESPAÇO</AppText>
       <AppText variant="hero" accessibilityRole="header">Conta</AppText>
-      <AppCard>
+      <AppCard style={{ backgroundColor: colors.primaryMuted, borderColor: colors.borderAccent }}>
         <Ionicons name="person-circle-outline" size={sizes.avatar} color={colors.primary} />
         <AppText variant="heading">Conta conectada</AppText>
         <AppText tone="secondary">{user.phone ?? 'Telefone não informado pelo Supabase'}</AppText>

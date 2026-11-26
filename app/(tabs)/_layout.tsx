@@ -28,11 +28,11 @@ export default function TabsLayout() {
       tabBarLabelStyle: typography.caption,
       tabBarButton: (props) => <AppPressable {...props} pressedScale={0.95} />,
       tabBarStyle: {
-        backgroundColor: colors.background, borderTopColor: colors.border,
+        backgroundColor: colors.surface, borderTopColor: colors.border,
         height: sizes.tabBar + insets.bottom, paddingTop: spacing.sm,
         paddingBottom: Math.max(insets.bottom, spacing.sm),
       },
-      sceneStyle: { backgroundColor: colors.background },
+      sceneStyle: { backgroundColor: colors.screenBackground },
     }}>
       <Tabs.Screen name="index" options={tabOptions('Início', 'home', 'home-outline')} />
       <Tabs.Screen name="workouts" options={tabOptions('Treinos', 'barbell', 'barbell-outline')} />

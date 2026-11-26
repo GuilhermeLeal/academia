@@ -33,7 +33,7 @@ export function HistoryScreen() {
           ListEmptyComponent={<AnimatedReveal key={status} distance={4}>
             {status === 'loading' ? <ActivityIndicator color={colors.primary} /> : (
             <AppCard>
-              <Ionicons name={status === 'error' ? 'alert-circle-outline' : 'time-outline'} size={sizes.iconLarge} color={colors.primary} />
+              <Ionicons name={status === 'error' ? 'alert-circle-outline' : 'time-outline'} size={sizes.iconLarge} color={status === 'error' ? colors.danger : colors.primary} />
               <AppText variant="heading">
                 {status === 'error' ? 'Não foi possível consultar seu histórico' : 'Nenhum treino concluído ainda.'}
               </AppText>
@@ -51,7 +51,7 @@ export function HistoryScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.background, alignItems: 'center' },
+  screen: { flex: 1, backgroundColor: colors.screenBackground, alignItems: 'center' },
   container: { flex: 1, width: '100%', maxWidth: sizes.contentMaxWidth },
   header: { padding: spacing.xl, gap: spacing.md },
   list: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingBottom: spacing.xxl, gap: spacing.lg },

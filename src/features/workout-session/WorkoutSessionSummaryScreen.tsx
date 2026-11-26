@@ -35,8 +35,8 @@ export function WorkoutSessionSummaryScreen() {
         <AppText variant="heading">Não foi possível abrir o resumo.</AppText>
         <AppButton title="Voltar à Home" onPress={() => router.replace('/')} />
       </AppCard> : <>
-        <Ionicons name="checkmark-circle" color={colors.primary} size={sizes.iconLarge} />
-        <AppText variant="eyebrow" tone="primary">TREINO FINALIZADO</AppText>
+        <Ionicons name="checkmark-circle" color={colors.success} size={sizes.iconLarge} />
+        <AppText variant="eyebrow" tone="success">TREINO FINALIZADO</AppText>
         <AppText variant="hero" accessibilityRole="header">{summary.workoutName}</AppText>
         <AppCard>
           <AppText variant="heading">Resumo da sessão</AppText>

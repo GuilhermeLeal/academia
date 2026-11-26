@@ -76,8 +76,8 @@ export function MonthlyCalendar({ month, summary, status, onPrevious, onNext, on
                     day.isToday && (day.trained ? styles.trainedToday : styles.today),
                   ]}
                 >
-                  <AppText variant="caption" tone={day.trained ? 'onPrimary' : 'default'}>{day.day}</AppText>
-                  {day.trained && <Ionicons name="checkmark" size={14} color={colors.onPrimary} />}
+                  <AppText variant="caption" tone={day.trained ? 'success' : 'default'}>{day.day}</AppText>
+                  {day.trained && <Ionicons name="checkmark" size={14} color={colors.success} />}
                 </View>
               )}
             </View>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     width: 40, height: 40, maxWidth: '100%', borderRadius: radii.pill,
     alignItems: 'center', justifyContent: 'center', gap: spacing.xxs,
   },
-  trainedDay: { backgroundColor: colors.primary },
+  trainedDay: { backgroundColor: colors.successMuted },
   today: { borderWidth: sizes.border, borderColor: colors.primary, backgroundColor: colors.primaryMuted },
-  trainedToday: { borderWidth: 2, borderColor: colors.text },
+  trainedToday: { borderWidth: 2, borderColor: colors.primary },
 });
