@@ -67,7 +67,8 @@ test('upgrading from v6 preserves all 19 UUIDs/metadata, custom data, workouts, 
     assert.deepEqual(await getHistorySession(db, completedId), history);
     assert.deepEqual(await getSession(db, activeId), active);
     const upgradedChanges = database.prepare('SELECT * FROM sync_changes ORDER BY table_name, entity_id').all();
-    assert.deepEqual(upgradedChanges.map((row) => ({ ...row })), changes.map((row) => ({ ...row, parent_id: null })));
+    assert.deepEqual(upgradedChanges.map((row) => ({ ...row })),
+      changes.map((row) => ({ ...row, parent_id: null, bootstrap_version: 1 })));
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     for (const [query, source] of [
       ['elevacao lateral polia', 'cable-lateral-raise'], ['ombro lateral', 'lateral-raise'],

@@ -59,7 +59,7 @@ test('SQLite v7 upgrade preserves pending generations and records the parent of 
     const readGenerations = () => local.getAllAsync('SELECT table_name, entity_id, generation FROM sync_changes ORDER BY entity_id');
     const generations = await readGenerations();
     await initializeDatabase(local);
-    assert.equal(database.prepare('PRAGMA user_version').get()?.user_version, 8);
+    assert.equal(database.prepare('PRAGMA user_version').get()?.user_version, 9);
     assert.deepEqual(await readGenerations(), generations);
     await updateWorkout(local, id, workout(ids.slice(1, 2)));
     const deleted = await local.getAllAsync<{ parent_id: string }>("SELECT parent_id FROM sync_changes WHERE operation = 'delete'");

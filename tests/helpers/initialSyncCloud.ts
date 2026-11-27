@@ -45,7 +45,8 @@ export async function initialSyncCloud() {
         const url = new URL(String(input));
         const endpoint = url.pathname.split('/').at(-1);
         const table = endpoint as SyncTable;
-        const rpc = endpoint === 'apply_sync_group' && url.pathname.includes('/rpc/');
+        const rpc = url.pathname.includes('/rpc/') &&
+          (endpoint === 'apply_sync_group' || endpoint === 'apply_sync_bootstrap_group');
         assert(rpc || syncTables.includes(table));
         const method = init?.method ?? 'GET';
         if (!rpc) requests.push({ table, method, userId: account });
@@ -56,6 +57,15 @@ export async function initialSyncCloud() {
           const result = await db.transaction(async (tx) => {
             await tx.exec('SET LOCAL ROLE authenticated');
             await tx.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [account ?? '']);
+            if (rpc && endpoint === 'apply_sync_bootstrap_group') {
+              const { p_user_id, p_bootstrap, p_changes } = JSON.parse(String(init?.body)) as {
+                p_user_id: string; p_bootstrap: unknown[]; p_changes: unknown[];
+              };
+              return (await tx.query<{ receipt: unknown }>(
+                'SELECT public.apply_sync_bootstrap_group($1::uuid, $2::jsonb, $3::jsonb) AS receipt',
+                [p_user_id, JSON.stringify(p_bootstrap), JSON.stringify(p_changes)],
+              )).rows[0]?.receipt;
+            }
             if (rpc) {
               const { p_user_id, p_mutations } = JSON.parse(String(init?.body)) as { p_user_id: string; p_mutations: unknown[] };
               return (await tx.query<{ receipt: unknown }>(

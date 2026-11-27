@@ -1,7 +1,8 @@
+import { acknowledgeBootstrapGroup, completeBootstrap, retainBootstrapGuard } from './bootstrap.ts';
 import { acknowledgeGroup, applyPulledChanges, checkpoints, findSessionId, pendingChanges, readLocalRow } from './local.ts';
 import { compareRevisions, isRemoteConflict, orderedGroups, overlappedCheckpoint, parentOf, pushOrder, scopeOf } from './model.ts';
 
-import type { IncrementalSyncRemote, PendingChange, SyncMutation, SyncRunResult } from './model.ts';
+import type { IncrementalSyncRemote, PendingChange, SyncMutation, SyncRow, SyncRunResult, SyncTable } from './model.ts';
 import type { WorkoutDatabase } from '../../features/workouts/repository.ts';
 import type { SyncSnapshot } from '../initial-sync/model.ts';
 
@@ -46,16 +47,31 @@ export function createIncrementalSync(local: WorkoutDatabase, remote: Incrementa
     let pushConflicts = 0;
     for (const [, group] of await collectPushGroups(local, remote)) {
       await remote.assertIdentity();
-      let receipts;
+      const hasBootstrap = group.some(({ change }) => change.bootstrapVersion !== null);
+      const isCandidate = (entry: typeof group[number]): entry is typeof entry & { row: SyncRow<SyncTable> } =>
+        hasBootstrap && entry.row !== null && (entry.change.bootstrapVersion !== null || !entry.change.confirmed);
+      const candidates = group.filter(isCandidate);
+      const regular = group.filter((entry) => !isCandidate(entry));
+      const mutation = ({ table, id, row }: SyncMutation) => ({ table, id, row });
       try {
-        receipts = await remote.writeGroup(group.map(({ table, id, row }) => ({ table, id, row })));
+        if (candidates.length) {
+          await retainBootstrapGuard(local, candidates);
+          const receipts = await remote.writeBootstrapGroup(
+            candidates.map((entry) => ({ ...mutation(entry), known_deleted: Boolean(entry.change.knownDeleted) })),
+            regular.map(mutation),
+          );
+          await remote.assertIdentity();
+          await acknowledgeBootstrapGroup(local, candidates, regular.map(({ change }) => change), receipts);
+        } else {
+          const receipts = await remote.writeGroup(regular.map(mutation));
+          await acknowledgeGroup(local, regular.map(({ change }) => change), receipts);
+        }
       } catch (error) {
         if (!isRemoteConflict(error)) throw error;
         await remote.assertIdentity();
         pushConflicts += 1;
         continue;
       }
-      await acknowledgeGroup(local, group.map(({ change }) => change), receipts);
       pushed += group.length;
     }
 
@@ -73,6 +89,7 @@ export function createIncrementalSync(local: WorkoutDatabase, remote: Incrementa
     await remote.assertIdentity();
     const result = await applyPulledChanges(local, batches, next);
     await remote.assertIdentity();
+    await completeBootstrap(local);
     return { pushed, pulled: result.applied, conflicts: pushConflicts + result.conflicts };
   }
 

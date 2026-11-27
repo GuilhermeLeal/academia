@@ -18,13 +18,21 @@ export type PendingChange = {
   operation: 'upsert' | 'delete';
   generation: number;
   parentId: string | null;
+  bootstrapVersion: number | null;
+  confirmed: 0 | 1;
+  knownDeleted: 0 | 1;
 };
 
 export type SyncMutation = { table: SyncTable; id: string; row: SyncRow<SyncTable> | null };
+export type BootstrapMutation = SyncMutation & { known_deleted: boolean };
+export type BootstrapReceipt = { table: SyncTable; row: SyncRow<SyncTable> };
 
 export interface IncrementalSyncRemote {
   assertIdentity(): Promise<void>;
   writeGroup(mutations: readonly SyncMutation[]): Promise<(SyncRow<SyncTable> | null)[]>;
+  writeBootstrapGroup(
+    bootstrap: readonly BootstrapMutation[], changes: readonly SyncMutation[],
+  ): Promise<{ bootstrap: BootstrapReceipt[]; changes: (SyncRow<SyncTable> | null)[] }>;
   getRow(table: SyncTable, id: string): Promise<SyncRow<SyncTable> | null>;
   changes<T extends SyncTable>(table: T, since: string): Promise<SyncRow<T>[]>;
   dispose?(): void;

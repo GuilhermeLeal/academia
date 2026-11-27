@@ -7,8 +7,25 @@ import type { SQLiteBindValue } from 'expo-sqlite';
 
 export async function pendingChanges(db: WorkoutTransaction): Promise<PendingChange[]> {
   return db.getAllAsync<PendingChange>(
-    `SELECT user_id AS userId, table_name AS "table", entity_id AS entityId, operation, generation, parent_id AS parentId
-     FROM sync_changes WHERE user_id = ? ORDER BY changed_at, entity_id`, db.userId,
+    `SELECT queue.user_id AS userId, queue.table_name AS "table", queue.entity_id AS entityId, queue.operation,
+       queue.generation, queue.parent_id AS parentId,
+       coalesce(queue.bootstrap_version, (
+         SELECT saved.version FROM sync_bootstrap_preserved AS saved
+         WHERE saved.user_id = queue.user_id AND saved.table_name = queue.table_name AND saved.entity_id = queue.entity_id
+           AND (saved.projected_at IS NULL OR saved.remote_deleted = 1)
+         LIMIT 1
+       )) AS bootstrapVersion,
+       EXISTS (SELECT 1 FROM sync_entity_state AS known
+         WHERE known.user_id = queue.user_id AND known.table_name = queue.table_name AND known.entity_id = queue.entity_id
+           AND known.is_deleted = 0) AS confirmed,
+       EXISTS (SELECT 1 FROM sync_entity_state AS known
+         WHERE known.user_id = queue.user_id AND known.table_name = queue.table_name AND known.entity_id = queue.entity_id
+           AND known.is_deleted = 1
+         UNION ALL
+         SELECT 1 FROM sync_bootstrap_preserved AS saved
+         WHERE saved.user_id = queue.user_id AND saved.table_name = queue.table_name AND saved.entity_id = queue.entity_id
+           AND saved.remote_deleted = 1) AS knownDeleted
+     FROM sync_changes AS queue WHERE queue.user_id = ? ORDER BY queue.changed_at, queue.entity_id`, db.userId,
   );
 }
 
@@ -70,18 +87,27 @@ export async function readLocalRow<T extends SyncTable>(
 export async function acknowledgeGroup(
   db: WorkoutDatabase, changes: PendingChange[], receipts: (SyncRow<SyncTable> | null)[],
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    for (const [index, change] of changes.entries()) {
-      const receipt = receipts[index];
-      if (receipt) await rememberRevision(tx, change.table, receipt);
-      await tx.runAsync(`DELETE FROM sync_changes
-        WHERE user_id = ? AND table_name = ? AND entity_id = ? AND generation = ?`,
-      tx.userId, change.table, change.entityId, change.generation);
-    }
-  });
+  await db.transaction((tx) => acknowledgeChanges(tx, changes, receipts));
 }
 
-async function rememberRevision(tx: WorkoutTransaction, table: SyncTable, row: SyncRow<SyncTable>): Promise<void> {
+export async function removePendingGeneration(tx: WorkoutTransaction, change: PendingChange): Promise<boolean> {
+  const result = await tx.runAsync(`DELETE FROM sync_changes
+    WHERE user_id = ? AND table_name = ? AND entity_id = ? AND generation = ?`,
+  tx.userId, change.table, change.entityId, change.generation);
+  return result.changes > 0;
+}
+
+export async function acknowledgeChanges(
+  tx: WorkoutTransaction, changes: PendingChange[], receipts: (SyncRow<SyncTable> | null)[],
+): Promise<void> {
+  for (const [index, change] of changes.entries()) {
+    const receipt = receipts[index];
+    if (receipt) await rememberRevision(tx, change.table, receipt);
+    await removePendingGeneration(tx, change);
+  }
+}
+
+export async function rememberRevision(tx: WorkoutTransaction, table: SyncTable, row: SyncRow<SyncTable>): Promise<void> {
   await tx.runAsync(`INSERT INTO sync_entity_state
     (user_id, table_name, entity_id, remote_updated_at, is_deleted) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(user_id, table_name, entity_id) DO UPDATE SET
@@ -229,13 +255,17 @@ export async function applyPulledChanges(
       const pending = await localPendingScopes(tx);
       const deferred = new Set<SyncTable>();
       const entries: PullEntry[] = [];
+      const reconciliation = new Set((await tx.getAllAsync<{ key: string }>(`
+        SELECT DISTINCT remote_table || ':' || remote_entity_id AS key FROM sync_bootstrap_preserved
+        WHERE user_id = ? AND projected_at IS NULL`, tx.userId)).map(({ key }) => key));
       const sessionIds = new Map(batches.session_exercises.map((row) => [row.id, row.session_id]));
       for (const table of pushOrder) {
         for (const remote of batches[table]) {
           if (remote.user_id !== tx.userId) throw new Error('Pull retornou dados de outra conta.');
           const known = await tx.getFirstAsync<{ updatedAt: string }>(`SELECT remote_updated_at AS updatedAt
             FROM sync_entity_state WHERE user_id = ? AND table_name = ? AND entity_id = ?`, tx.userId, table, remote.id);
-          if (known && compareRevisions(known.updatedAt, remote.updated_at) >= 0) continue;
+          const order = known ? compareRevisions(known.updatedAt, remote.updated_at) : -1;
+          if (order > 0 || (order === 0 && !reconciliation.has(`${table}:${remote.id}`))) continue;
           const parent = parentOf(table, remote);
           const session = table === 'session_sets' && parent ? sessionIds.get(parent) ?? await findSessionId(tx, parent) : null;
           entries.push({ table, id: remote.id, row: remote.deleted_at ? null : remote, remote,
@@ -254,6 +284,12 @@ export async function applyPulledChanges(
             }
           }
           await applyGroup(tx, group);
+          for (const { table, id } of group) {
+            if (!reconciliation.has(`${table}:${id}`)) continue;
+            await tx.runAsync(`UPDATE sync_bootstrap_preserved SET projected_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+              WHERE user_id = ? AND remote_table = ? AND remote_entity_id = ? AND projected_at IS NULL`,
+            tx.userId, table, id);
+          }
           applied += group.length;
         } catch (error) {
           await tx.runAsync('ROLLBACK TO sync_group');

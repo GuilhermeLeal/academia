@@ -45,6 +45,10 @@ class MemoryRemote implements IncrementalSyncRemote {
     return receipts;
   }
 
+  async writeBootstrapGroup(): Promise<never> {
+    throw new Error('A instalação limpa não tem pendências de bootstrap.');
+  }
+
   async getRow(table: SyncTable, id: string): Promise<SyncRow<SyncTable> | null> {
     return this.rows.get(table)?.get(id) ?? null;
   }

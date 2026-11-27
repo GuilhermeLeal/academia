@@ -116,6 +116,7 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       apply_sync_group: { Args: { p_user_id: string; p_mutations: Json }; Returns: Json };
+      apply_sync_bootstrap_group: { Args: { p_user_id: string; p_bootstrap: Json; p_changes: Json }; Returns: Json };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
