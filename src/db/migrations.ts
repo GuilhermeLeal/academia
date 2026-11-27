@@ -4,12 +4,13 @@ import { migrateWorkoutSessions } from './migrations/004-workout-sessions.ts';
 import { migrateUserOwnership } from './migrations/005-user-ownership.ts';
 import { migrateIncrementalSync } from './migrations/006-incremental-sync.ts';
 import { migrateExerciseCatalog } from './migrations/007-exercise-catalog.ts';
+import { migrateSyncGroups } from './migrations/008-sync-groups.ts';
 
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 // This subset also lets the migration run against SQLite in local checks.
 export type MigrationDatabase = Pick<SQLiteDatabase, 'execAsync' | 'getFirstAsync' | 'runAsync' | 'withTransactionAsync'>;
-export const DATABASE_VERSION = 7;
+export const DATABASE_VERSION = 8;
 
 export async function initializeDatabase(db: MigrationDatabase): Promise<void> {
   await db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
@@ -72,6 +73,12 @@ export async function initializeDatabase(db: MigrationDatabase): Promise<void> {
     await db.withTransactionAsync(async () => {
       await migrateExerciseCatalog(db);
       await db.execAsync('PRAGMA user_version = 7;');
+    });
+  }
+  if (version.user_version < 8) {
+    await db.withTransactionAsync(async () => {
+      await migrateSyncGroups(db);
+      await db.execAsync('PRAGMA user_version = 8;');
     });
   }
 }

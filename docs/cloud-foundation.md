@@ -31,9 +31,9 @@ A segunda migration insere exatamente os 19 exercícios do seed local com os mes
 
 ## RLS, grants e relacionamentos
 
-As seis tabelas usam `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`. São 24 policies: `SELECT`, `INSERT`, `UPDATE` e `DELETE` em cada tabela. Os grants de `PUBLIC`/`anon` são removidos. `authenticated` recebe somente essas quatro operações, sem `TRUNCATE`, alterações de schema ou criação de triggers.
+As seis tabelas usam `ENABLE ROW LEVEL SECURITY` e `FORCE ROW LEVEL SECURITY`. Após a [migration de sync transacional](incremental-sync.md#implantação), restam as policies `SELECT`, `INSERT` e `UPDATE`. Os grants de `PUBLIC`/`anon` são removidos. `authenticated` tem essas três operações e pode executar a RPC `apply_sync_group`.
 
-- Privados: `SELECT`/`DELETE` usam `(SELECT auth.uid()) = user_id`; `INSERT` usa `WITH CHECK`; `UPDATE` valida tanto a linha anterior (`USING`) quanto a nova (`WITH CHECK`).
+- Privados: `SELECT` usa `(SELECT auth.uid()) = user_id`. `INSERT` usa `WITH CHECK`. `UPDATE` valida tanto a linha anterior (`USING`) quanto a nova (`WITH CHECK`).
 - `exercises`: a leitura acrescenta a exceção do catálogo compartilhado; todas as escritas exigem exercício personalizado do próprio usuário.
 - FKs compostas `(user_id, parent_id)` impedem filhos em treino/sessão/exercício de sessão de outra conta, inclusive na alteração de um vínculo existente.
 - FKs de `exercise_id` garantem existência; policies de associações/snapshots aceitam somente exercício padrão ou personalizado do mesmo dono. Referências opcionais nulas preservam snapshots de origens excluídas.
@@ -50,7 +50,7 @@ Deleções sincronizáveis são **UPDATE de `deleted_at`**, nunca `DELETE` físi
 
 Ao marcar um treino, o servidor marca suas associações; snapshots históricos ficam intactos. Ao marcar uma sessão, marca seus exercícios e séries recursivamente. As FKs continuam apontando para os registros tombstonados. Na futura projeção SQLite, referências opcionais a origens apagadas deverão virar `NULL`, de acordo com o comportamento local atual. A remoção de exercícios personalizados não existe na UI e ainda exige definir tratamento de referências na fase Sync Engine.
 
-As policies `DELETE` permitem exclusão física somente de linhas próprias e sem violar FKs, mas isso está fora do protocolo de sync: remove o sinal necessário a outros dispositivos. O repository remoto expõe apenas `markDeleted`, sem hard delete. A próxima fase deverá capturar as exclusões locais antes do `DELETE` atual, definir retenção/limpeza, restauração e conflitos com escritas atrasadas. O servidor não resolve ressurreições, filhos recebidos depois de um tombstone ou conflitos entre dispositivos nesta entrega.
+A migration de sync transacional remove as policies `DELETE` e revoga `DELETE` e `TRUNCATE` dos papéis do app. Tombstones são o sinal para os outros dispositivos. A [política incremental](incremental-sync.md#conflitos) descreve conflitos, alterações pendentes e referências a origens excluídas.
 
 Índices `(user_id, updated_at, id)` existem nas seis tabelas, incluindo tombstones. Outros cobrem criação dos treinos, nome normalizado, histórico concluído e relações pai/filho/exercício. Índices únicos parciais (`deleted_at IS NULL`) mantêm exercício/posição únicos por treino, posição por sessão, número por exercício de sessão e uma sessão ativa por usuário. Assim posições removidas podem ser reutilizadas sem apagar tombstones.
 
@@ -107,7 +107,7 @@ Revise esse arquivo contra `database.types.ts`, substitua o arquivo anterior ap�
 
 `npm test` inclui PGlite somente como dependência de desenvolvimento. O harness cria os papéis `authenticated`/`anon` e uma implementação mínima de `auth.users`/`auth.uid()`; as migrations, RLS, grants, constraints, SQL e triggers de domínio são os arquivos reais, sem mock. O teste de repository usa o SDK real com respostas HTTP simuladas. Isso não substitui um teste ponta a ponta do Auth/PostgREST hospedado.
 
-Para validar no Supabase real após o push:
+Para validar no Supabase após aplicar todas as migrations, inclusive a de sync transacional:
 
 1. Abra o SQL Editor do **mesmo projeto** usando o papel administrativo padrão `postgres`.
 2. Copie e execute **inteiro** `supabase/validation/cloud_foundation.sql`.

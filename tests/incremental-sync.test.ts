@@ -17,7 +17,7 @@ import { createIncrementalSync } from '../src/services/incremental-sync/service.
 import { emptySnapshot, syncTables } from '../src/services/initial-sync/model.ts';
 
 import type {
-  IncrementalSyncRemote, SyncRow, SyncTable,
+  IncrementalSyncRemote, SyncMutation, SyncRow, SyncTable,
 } from '../src/services/incremental-sync/model.ts';
 import type { SyncSnapshot } from '../src/services/initial-sync/model.ts';
 import type { UserId } from '../src/types/identity.ts';
@@ -36,6 +36,18 @@ class MemoryRemote implements IncrementalSyncRemote {
   constructor(userId = ACCOUNT_A) { this.userId = userId; }
   async assertIdentity() {}
   private stamp(): string { this.clock += 1; return new Date(this.clock).toISOString(); }
+
+  async writeGroup(mutations: readonly SyncMutation[]) {
+    const receipts = [];
+    for (const { table, id, row } of mutations) {
+      receipts.push(row ? await this.upsert(table, row) : await this.tombstone(table, id));
+    }
+    return receipts;
+  }
+
+  async getRow(table: SyncTable, id: string): Promise<SyncRow<SyncTable> | null> {
+    return this.rows.get(table)?.get(id) ?? null;
+  }
 
   async upsert<T extends SyncTable>(table: T, row: SyncRow<T>): Promise<SyncRow<T>> {
     if (this.failWrite) throw new Error('offline');

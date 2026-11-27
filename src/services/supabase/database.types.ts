@@ -1,5 +1,7 @@
 // Migration-aligned types for the cloud foundation. These are maintained locally
 // until CLI generation can run against the linked project; see docs/cloud-foundation.md.
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
 type Metadata = {
   id: string;
   user_id: string;
@@ -112,7 +114,9 @@ export type Database = {
         [Relationship<'session_sets_owner_fk', ['user_id', 'session_exercise_id'], 'session_exercises', ['user_id', 'id']>]>;
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      apply_sync_group: { Args: { p_user_id: string; p_mutations: Json }; Returns: Json };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

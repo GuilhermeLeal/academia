@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { AuthSessionMissingError, createClient } from '@supabase/supabase-js';
 
+import { createSupabaseIncrementalSyncRemote } from '../../src/services/incremental-sync/remote.ts';
 import { syncTables } from '../../src/services/initial-sync/model.ts';
 import { createSupabaseInitialSyncRemote } from '../../src/services/initial-sync/remote.ts';
 
@@ -42,19 +43,43 @@ export async function initialSyncCloud() {
     global: {
       fetch: async (input, init) => {
         const url = new URL(String(input));
-        const table = url.pathname.split('/').at(-1) as SyncTable;
-        assert(syncTables.includes(table));
+        const endpoint = url.pathname.split('/').at(-1);
+        const table = endpoint as SyncTable;
+        const rpc = endpoint === 'apply_sync_group' && url.pathname.includes('/rpc/');
+        assert(rpc || syncTables.includes(table));
         const method = init?.method ?? 'GET';
-        requests.push({ table, method, userId: account });
-        if (method === 'POST' && table === failure) {
+        if (!rpc) requests.push({ table, method, userId: account });
+        if (!rpc && method === 'POST' && table === failure) {
           return new Response(JSON.stringify({ message: 'Simulated network interruption', code: 'TEST' }), { status: 503 });
         }
         try {
           const result = await db.transaction(async (tx) => {
             await tx.exec('SET LOCAL ROLE authenticated');
             await tx.query("SELECT set_config('request.jwt.claim.sub', $1, true)", [account ?? '']);
+            if (rpc) {
+              const { p_user_id, p_mutations } = JSON.parse(String(init?.body)) as { p_user_id: string; p_mutations: unknown[] };
+              return (await tx.query<{ receipt: unknown }>(
+                'SELECT public.apply_sync_group($1::uuid, $2::jsonb) AS receipt',
+                [p_user_id, JSON.stringify(p_mutations)],
+              )).rows[0]?.receipt;
+            }
             if (method === 'GET') {
               assert.equal(url.searchParams.get('user_id'), `eq.${account}`);
+              const id = url.searchParams.get('id');
+              if (id?.startsWith('eq.')) {
+                return (await tx.query<{ row: unknown }>(
+                  `SELECT to_jsonb(t) AS row FROM public.${table} t WHERE user_id = $1 AND id = $2`, [account, id.slice(3)],
+                )).rows.map((row) => row.row);
+              }
+              const since = url.searchParams.get('updated_at')?.slice(4);
+              if (since !== undefined) {
+                const offset = Number(url.searchParams.get('offset') ?? 0);
+                const limit = Number(url.searchParams.get('limit') ?? 250);
+                return (await tx.query<{ row: unknown }>(
+                  `SELECT to_jsonb(t) AS row FROM public.${table} t WHERE user_id = $1 AND updated_at >= $2::timestamptz
+                   ORDER BY updated_at, id OFFSET $3 LIMIT $4`, [account, since, offset, limit],
+                )).rows.map((row) => row.row);
+              }
               assert.equal(url.searchParams.get('order'), 'id.asc');
               const after = url.searchParams.get('id')?.slice(3) ?? null;
               // A server cap lower than the client page size catches truncation bugs.
@@ -106,6 +131,7 @@ export async function initialSyncCloud() {
   return {
     db, requests,
     connect: (userId = ACCOUNT_A) => createSupabaseInitialSyncRemote(client, userId),
+    connectIncremental: (userId = ACCOUNT_A) => createSupabaseIncrementalSyncRemote(client, userId),
     setAccount: (id: string | null) => { account = id; void listener?.(id ? 'SIGNED_IN' : 'SIGNED_OUT', session()); },
     failUploadsTo: (table?: SyncTable) => { failure = table; },
   };

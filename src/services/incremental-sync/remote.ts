@@ -1,5 +1,5 @@
 import type { IncrementalSyncRemote, SyncRow, SyncTable } from './model.ts';
-import type { Database } from '../supabase/database.types.ts';
+import type { Database, Json } from '../supabase/database.types.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 const pageSize = 250;
@@ -21,49 +21,41 @@ export async function createSupabaseIncrementalSyncRemote(
     if (invalidated || data.session?.user.id !== userId) throw new Error('A sessão mudou durante a sincronização.');
   }
 
-  async function writeUpsert(table: SyncTable, row: SyncRow<SyncTable>): Promise<SyncRow<SyncTable>> {
-    const options = { onConflict: 'id' };
-    switch (table) {
-      case 'exercises': return write(client.from('exercises').upsert(row as SyncRow<'exercises'>, options).select('*').single().retry(false));
-      case 'workouts': return write(client.from('workouts').upsert(row as SyncRow<'workouts'>, options).select('*').single().retry(false));
-      case 'workout_exercises': return write(client.from('workout_exercises').upsert(row as SyncRow<'workout_exercises'>, options).select('*').single().retry(false));
-      case 'workout_sessions': return write(client.from('workout_sessions').upsert(row as SyncRow<'workout_sessions'>, options).select('*').single().retry(false));
-      case 'session_exercises': return write(client.from('session_exercises').upsert(row as SyncRow<'session_exercises'>, options).select('*').single().retry(false));
-      case 'session_sets': return write(client.from('session_sets').upsert(row as SyncRow<'session_sets'>, options).select('*').single().retry(false));
-    }
-  }
-
-  async function write(query: PromiseLike<{ data: SyncRow<SyncTable> | null; error: Error | null }>): Promise<SyncRow<SyncTable>> {
-    const { data, error } = await query;
-    if (error) throw error;
-    if (!data) throw new Error('O servidor não confirmou a alteração.');
-    return data;
-  }
-
   return {
     assertIdentity,
     dispose: () => { invalidated = true; listener.subscription.unsubscribe(); },
-    async upsert<T extends SyncTable>(table: T, row: SyncRow<T>): Promise<SyncRow<T>> {
-      if (row.user_id !== userId || (table === 'exercises' && !(row as SyncRow<'exercises'>).is_custom)) {
-        throw new Error('Push contém dados fora da conta autenticada.');
-      }
+    async writeGroup(mutations) {
       await assertIdentity();
-      const data = await writeUpsert(table, row);
+      const { data, error } = await client.rpc('apply_sync_group', {
+        p_user_id: userId, p_mutations: [...mutations] as Json,
+      }).retry(false);
       await assertIdentity();
-      if (data.user_id !== userId || data.id !== row.id) throw new Error('Confirmação remota inválida.');
-      return data as SyncRow<T>;
-    },
-    async tombstone<T extends SyncTable>(table: T, id: string): Promise<SyncRow<T> | null> {
-      await assertIdentity();
-      const { data, error } = await client.from(table as SyncTable).update({ deleted_at: new Date().toISOString() })
-        .eq('id', id).eq('user_id', userId).select('*')
-        .overrideTypes<SyncRow<T>[], { merge: false }>().retry(false);
       if (error) throw error;
-      await assertIdentity();
-      if (data.length > 1 || data.some((row) => row.user_id !== userId || row.id !== id || !row.deleted_at)) {
-        throw new Error('Confirmação de tombstone inválida.');
+      if (!Array.isArray(data) || data.length !== mutations.length) {
+        throw new Error('O servidor não confirmou o grupo de sincronização.');
       }
-      return data[0] ?? null;
+      return data.map((entry, index) => {
+        const mutation = mutations[index]!;
+        if (entry === null && mutation.row === null) return null;
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+          entry.id !== mutation.id || entry.user_id !== userId ||
+          typeof entry.updated_at !== 'string' || !Number.isFinite(Date.parse(entry.updated_at)) ||
+          (mutation.row ? entry.deleted_at !== null : typeof entry.deleted_at !== 'string')) {
+          throw new Error('Confirmação remota inválida.');
+        }
+        return entry as SyncRow<SyncTable>;
+      });
+    },
+    async getRow(table, id) {
+      await assertIdentity();
+      const { data, error } = await client.from(table).select('*').eq('id', id).eq('user_id', userId)
+        .maybeSingle().overrideTypes<SyncRow<SyncTable>, { merge: false }>().retry(false);
+      await assertIdentity();
+      if (error) throw error;
+      if (data && (data.user_id !== userId || data.id !== id)) {
+        throw new Error('Referência remota inválida.');
+      }
+      return data;
     },
     async changes<T extends SyncTable>(table: T, since: string): Promise<SyncRow<T>[]> {
       const result: SyncRow<T>[] = [];

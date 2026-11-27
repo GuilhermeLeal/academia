@@ -15,7 +15,7 @@ import { getHistorySession } from '../src/features/history/repository.ts';
 import { finishWorkoutSession, getSession, startWorkoutSession, updateSessionSet } from '../src/features/workout-session/repository.ts';
 import { createWorkout, getWorkout } from '../src/features/workouts/repository.ts';
 
-test('v6 → v7 preserves all 19 UUIDs/metadata, custom data, workouts, history and sync queue, including rollback/retry', async () => {
+test('upgrading from v6 preserves all 19 UUIDs/metadata, custom data, workouts, history and sync queue, including rollback/retry', async () => {
   const database = new DatabaseSync(':memory:');
   const db = adapt(database);
   try {
@@ -66,7 +66,8 @@ test('v6 → v7 preserves all 19 UUIDs/metadata, custom data, workouts, history 
     assert.deepEqual(await getWorkout(db, workoutId), workout);
     assert.deepEqual(await getHistorySession(db, completedId), history);
     assert.deepEqual(await getSession(db, activeId), active);
-    assert.deepEqual(database.prepare('SELECT * FROM sync_changes ORDER BY table_name, entity_id').all(), changes);
+    const upgradedChanges = database.prepare('SELECT * FROM sync_changes ORDER BY table_name, entity_id').all();
+    assert.deepEqual(upgradedChanges.map((row) => ({ ...row })), changes.map((row) => ({ ...row, parent_id: null })));
     assert.deepEqual(database.prepare('PRAGMA foreign_key_check').all(), []);
     for (const [query, source] of [
       ['elevacao lateral polia', 'cable-lateral-raise'], ['ombro lateral', 'lateral-raise'],

@@ -1,6 +1,7 @@
 -- Run the ENTIRE file as postgres in the Supabase SQL Editor or with psql
 -- -v ON_ERROR_STOP=1. All fixtures (including two temporary Auth users) roll back.
--- auth.uid() is exercised under real authenticated/anon database roles.
+-- Apply the current migrations before running. auth.uid() is exercised under
+-- the authenticated and anon database roles.
 BEGIN;
 
 CREATE TEMP TABLE cloud_test_accounts AS
@@ -86,9 +87,8 @@ BEGIN
     EXECUTE format('UPDATE public.%I SET updated_at = clock_timestamp() WHERE user_id = $1', table_name) USING b.user_id;
     GET DIAGNOSTICS affected = ROW_COUNT;
     PERFORM pg_temp.assert_true(affected = 0, table_name || ': A cannot update B');
-    EXECUTE format('DELETE FROM public.%I WHERE user_id = $1', table_name) USING b.user_id;
-    GET DIAGNOSTICS affected = ROW_COUNT;
-    PERFORM pg_temp.assert_true(affected = 0, table_name || ': A cannot delete B');
+    PERFORM pg_temp.expect_error(format('DELETE FROM public.%I WHERE user_id = %L', table_name, b.user_id),
+      ARRAY['42501'], table_name || ': authenticated cannot physically delete');
 
     EXECUTE format('SELECT to_jsonb(t) FROM public.%I t WHERE user_id = $1', table_name) INTO own_payload USING a.user_id;
     own_payload := own_payload || jsonb_build_object('id', gen_random_uuid(), 'user_id', b.user_id);
@@ -149,9 +149,8 @@ BEGIN
   UPDATE public.exercises SET name = 'Hacked' WHERE NOT is_custom;
   GET DIAGNOSTICS affected = ROW_COUNT;
   PERFORM pg_temp.assert_true(affected = 0, 'standard catalog cannot be edited');
-  DELETE FROM public.exercises WHERE NOT is_custom;
-  GET DIAGNOSTICS affected = ROW_COUNT;
-  PERFORM pg_temp.assert_true(affected = 0, 'standard catalog cannot be deleted');
+  PERFORM pg_temp.expect_error('DELETE FROM public.exercises WHERE NOT is_custom',
+    ARRAY['42501'], 'standard catalog cannot be deleted');
   PERFORM pg_temp.expect_error(
     'INSERT INTO public.exercises (id,name,normalized_name,muscle_group,is_custom)
      VALUES (gen_random_uuid(),''Hacked'',''hacked'',''Costas'',false)',
@@ -193,9 +192,8 @@ BEGIN
     SELECT 1 FROM public.session_sets WHERE id = a.set_id AND deleted_at IS NOT NULL
   ), 'session deletion recursively tombstones exercises and results');
 
-  DELETE FROM public.session_sets WHERE id = a.set_id;
-  GET DIAGNOSTICS affected = ROW_COUNT;
-  PERFORM pg_temp.assert_true(affected = 1, 'DELETE policy permits only own row');
+  PERFORM pg_temp.expect_error(format('DELETE FROM public.session_sets WHERE id = %L', a.set_id),
+    ARRAY['42501'], 'authenticated cannot physically delete its own rows');
 END;
 $$;
 

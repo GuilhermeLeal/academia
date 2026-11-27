@@ -69,7 +69,7 @@ test('remote standard catalog exactly matches the bundled SQLite catalog', async
   });
 });
 
-test('cloud table types match actual columns and all domain tables have four RLS policies', async () => {
+test('cloud table types match columns and RLS permits authenticated tombstones without physical deletes', async () => {
   type Tables = Database['public']['Tables'];
   const fields = {
     exercises: { id: true, user_id: true, name: true, normalized_name: true, muscle_group: true, equipment: true, image_uri: true, is_custom: true, created_at: true, updated_at: true, deleted_at: true },
@@ -98,7 +98,12 @@ test('cloud table types match actual columns and all domain tables have four RLS
         'SELECT cmd FROM pg_policies WHERE schemaname = $1 AND tablename = $2 ORDER BY cmd',
         ['public', table.name],
       );
-      assert.deepEqual(policies.rows.map((row) => row.cmd), ['DELETE', 'INSERT', 'SELECT', 'UPDATE']);
+      assert.deepEqual(policies.rows.map((row) => row.cmd), ['INSERT', 'SELECT', 'UPDATE']);
+      const privileges = await db.query<{ canDelete: boolean; canTruncate: boolean }>(`
+        SELECT has_table_privilege('authenticated', $1, 'DELETE') AS "canDelete",
+          has_table_privilege('authenticated', $1, 'TRUNCATE') AS "canTruncate"
+      `, [`public.${table.name}`]);
+      assert.deepEqual(privileges.rows, [{ canDelete: false, canTruncate: false }]);
     }
   });
 });

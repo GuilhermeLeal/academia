@@ -1,28 +1,24 @@
-import { epochCheckpoint, pushOrder } from './model.ts';
+import { compareRevisions, epochCheckpoint, orderedGroups, parentOf, pushOrder, scopeOf } from './model.ts';
 
-import type { PendingChange, SyncRow, SyncTable } from './model.ts';
+import type { PendingChange, SyncMutation, SyncRow, SyncTable } from './model.ts';
 import type { WorkoutDatabase, WorkoutTransaction } from '../../features/workouts/repository.ts';
+import type { SyncSnapshot } from '../initial-sync/model.ts';
 import type { SQLiteBindValue } from 'expo-sqlite';
 
-const tableRank = new Map(pushOrder.map((table, index) => [table, index]));
-
-type PendingRow = {
-  userId: string; tableName: SyncTable; entityId: string;
-  operation: 'upsert' | 'delete'; generation: number;
-};
-
 export async function pendingChanges(db: WorkoutTransaction): Promise<PendingChange[]> {
-  const rows = await db.getAllAsync<PendingRow>(
-    `SELECT user_id AS userId, table_name AS tableName, entity_id AS entityId, operation, generation
+  return db.getAllAsync<PendingChange>(
+    `SELECT user_id AS userId, table_name AS "table", entity_id AS entityId, operation, generation, parent_id AS parentId
      FROM sync_changes WHERE user_id = ? ORDER BY changed_at, entity_id`, db.userId,
   );
-  return rows.sort((a, b) => {
-    const left = tableRank.get(a.tableName) ?? 99;
-    const right = tableRank.get(b.tableName) ?? 99;
-    return a.operation === b.operation
-      ? (a.operation === 'delete' ? right - left : left - right)
-      : a.operation === 'upsert' ? -1 : 1;
-  }).map(({ tableName, ...row }) => ({ ...row, table: tableName }));
+}
+
+export async function findSessionId(db: WorkoutTransaction, exerciseId: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ id: string | null }>(`
+    SELECT session_id AS id FROM session_exercises WHERE id = ? AND user_id = ?
+    UNION ALL SELECT parent_id FROM sync_changes
+      WHERE entity_id = ? AND user_id = ? AND table_name = 'session_exercises'
+    LIMIT 1`, exerciseId, db.userId, exerciseId, db.userId);
+  return row?.id ?? null;
 }
 
 export async function readLocalRow<T extends SyncTable>(
@@ -71,21 +67,26 @@ export async function readLocalRow<T extends SyncTable>(
   return row as SyncRow<T>;
 }
 
-export async function acknowledgeChange(
-  db: WorkoutDatabase, change: PendingChange, remote: { updated_at: string; deleted_at: string | null } | null,
+export async function acknowledgeGroup(
+  db: WorkoutDatabase, changes: PendingChange[], receipts: (SyncRow<SyncTable> | null)[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    if (remote) {
-      await tx.runAsync(`INSERT INTO sync_entity_state
-        (user_id, table_name, entity_id, remote_updated_at, is_deleted) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(user_id, table_name, entity_id) DO UPDATE SET
-          remote_updated_at = excluded.remote_updated_at, is_deleted = excluded.is_deleted`,
-      tx.userId, change.table, change.entityId, remote.updated_at, remote.deleted_at ? 1 : 0);
+    for (const [index, change] of changes.entries()) {
+      const receipt = receipts[index];
+      if (receipt) await rememberRevision(tx, change.table, receipt);
+      await tx.runAsync(`DELETE FROM sync_changes
+        WHERE user_id = ? AND table_name = ? AND entity_id = ? AND generation = ?`,
+      tx.userId, change.table, change.entityId, change.generation);
     }
-    await tx.runAsync(`DELETE FROM sync_changes
-      WHERE user_id = ? AND table_name = ? AND entity_id = ? AND generation = ?`,
-    tx.userId, change.table, change.entityId, change.generation);
   });
+}
+
+async function rememberRevision(tx: WorkoutTransaction, table: SyncTable, row: SyncRow<SyncTable>): Promise<void> {
+  await tx.runAsync(`INSERT INTO sync_entity_state
+    (user_id, table_name, entity_id, remote_updated_at, is_deleted) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, table_name, entity_id) DO UPDATE SET
+      remote_updated_at = excluded.remote_updated_at, is_deleted = excluded.is_deleted`,
+  tx.userId, table, row.id, row.updated_at, row.deleted_at ? 1 : 0);
 }
 
 export async function checkpoints(db: WorkoutTransaction): Promise<Record<SyncTable, string>> {
@@ -114,23 +115,64 @@ const localColumns = {
   session_sets: ['id', 'user_id', 'session_exercise_id', 'set_number', 'weight', 'reps', 'completed'],
 } as const satisfies Record<SyncTable, readonly string[]>;
 
-async function hasPending(tx: WorkoutTransaction, table: SyncTable, id: string): Promise<boolean> {
-  return Boolean(await tx.getFirstAsync('SELECT 1 AS found FROM sync_changes WHERE user_id = ? AND table_name = ? AND entity_id = ?',
-    tx.userId, table, id));
+class PullConflict extends Error {}
+
+type PullEntry = SyncMutation & { scope: string; remote: SyncRow<SyncTable> };
+
+async function localPendingScopes(tx: WorkoutTransaction): Promise<Set<string>> {
+  const scopes = new Set<string>();
+  for (const change of await pendingChanges(tx)) {
+    // A pre-v8 tombstone might have no parent available in SQLite.
+    scopes.add(`${change.table}:${change.entityId}`);
+    const parent = change.parentId ?? (change.operation === 'upsert'
+      ? parentOf(change.table, await readLocalRow(tx, change.table, change.entityId)) : null);
+    const session = change.table === 'session_sets' && parent ? await findSessionId(tx, parent) : null;
+    scopes.add(scopeOf(change.table, change.entityId, parent, session));
+  }
+  return scopes;
+}
+
+async function affectedScopes(tx: WorkoutTransaction, table: SyncTable, id: string): Promise<string[]> {
+  if (table === 'workouts') {
+    const rows = await tx.getAllAsync<{ id: string }>(
+      'SELECT id FROM workout_sessions WHERE workout_id = ? AND user_id = ?', id, tx.userId,
+    );
+    return rows.map((row) => `workout_sessions:${row.id}`);
+  }
+  if (table !== 'exercises') return [];
+  const rows = await tx.getAllAsync<{ table: string; id: string }>(`
+    SELECT 'workouts' AS "table", workout_id AS id FROM workout_exercises WHERE exercise_id = ? AND user_id = ?
+    UNION SELECT 'workout_sessions', session_id FROM session_exercises WHERE exercise_id = ? AND user_id = ?
+  `, id, tx.userId, id, tx.userId);
+  return rows.map((row) => `${row.table}:${row.id}`);
+}
+
+async function refIsDeleted(tx: WorkoutTransaction, table: 'exercises' | 'workouts', id: string | null): Promise<boolean> {
+  return id !== null && Boolean(await tx.getFirstAsync(`
+    SELECT 1 AS found FROM sync_entity_state WHERE user_id = ? AND table_name = ? AND entity_id = ? AND is_deleted = 1
+    AND NOT EXISTS (SELECT 1 FROM ${table} WHERE id = ?)`, tx.userId, table, id, id));
 }
 
 async function applyLive(tx: WorkoutTransaction, table: SyncTable, row: SyncRow<SyncTable>): Promise<void> {
   if (table === 'workout_exercises') {
     const exerciseId = (row as SyncRow<'workout_exercises'>).exercise_id;
-    const deletedExercise = await tx.getFirstAsync(`SELECT 1 AS found FROM sync_entity_state
-      WHERE user_id = ? AND table_name = 'exercises' AND entity_id = ? AND is_deleted = 1`, tx.userId, exerciseId);
-    if (deletedExercise) return;
+    if (await refIsDeleted(tx, 'exercises', exerciseId)) throw new PullConflict('Exercício do treino foi excluído.');
+  }
+  if (table === 'workout_sessions') {
+    const session = row as SyncRow<'workout_sessions'>;
+    if (await refIsDeleted(tx, 'workouts', session.workout_id)) row = { ...session, workout_id: null };
+  }
+  if (table === 'session_exercises') {
+    const exercise = row as SyncRow<'session_exercises'>;
+    if (await refIsDeleted(tx, 'exercises', exercise.exercise_id)) row = { ...exercise, exercise_id: null };
   }
   const columns: readonly string[] = localColumns[table];
   const updates = columns.filter((column) => column !== 'id' && column !== 'user_id')
     .map((column) => `${column} = excluded.${column}`).join(', ');
-  await tx.runAsync(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})
-    ON CONFLICT(id) DO UPDATE SET ${updates}`, values(row as unknown as Record<string, unknown>, columns));
+  const result = await tx.runAsync(`INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})
+    ON CONFLICT(id) DO UPDATE SET ${updates} WHERE ${table}.user_id = excluded.user_id`,
+  values(row as unknown as Record<string, unknown>, columns));
+  if (result.changes !== 1) throw new PullConflict('UUID local pertence a outro proprietário.');
 }
 
 async function applyDeleted(tx: WorkoutTransaction, table: SyncTable, row: SyncRow<SyncTable>): Promise<void> {
@@ -140,9 +182,43 @@ async function applyDeleted(tx: WorkoutTransaction, table: SyncTable, row: SyncR
   await tx.runAsync(`DELETE FROM ${table} WHERE id = ? AND user_id = ?`, row.id, tx.userId);
 }
 
+async function applyGroup(tx: WorkoutTransaction, entries: PullEntry[]): Promise<void> {
+  for (const { table, remote, row } of entries) {
+    const owner = await tx.getFirstAsync<{ userId: string | null }>(
+      `SELECT user_id AS userId FROM ${table} WHERE id = ?`, remote.id,
+    );
+    if (owner && owner.userId !== tx.userId) throw new PullConflict('UUID local pertence a outro proprietário.');
+    if (!row) await applyDeleted(tx, table, remote);
+  }
+  const workoutEntries = entries.filter((entry) => entry.row && entry.table === 'workout_exercises');
+  if (workoutEntries.length) {
+    const workoutId = (workoutEntries[0]!.row as SyncRow<'workout_exercises'>).workout_id;
+    const largest = await tx.getFirstAsync<{ position: number }>(
+      'SELECT coalesce(max(position), 0) AS position FROM workout_exercises WHERE workout_id = ? AND user_id = ?',
+      workoutId, tx.userId,
+    );
+    const offset = Math.max(largest?.position ?? 0, ...workoutEntries.map(
+      ({ row }) => (row as SyncRow<'workout_exercises'>).position,
+    )) + 1;
+    for (const entry of workoutEntries) {
+      await tx.runAsync('UPDATE workout_exercises SET position = position + ? WHERE id = ? AND user_id = ?',
+        offset, entry.id, tx.userId);
+    }
+  }
+  for (const { table, row, remote } of entries) {
+    if (row) await applyLive(tx, table, row);
+    await rememberRevision(tx, table, remote);
+  }
+}
+
+function isPullConflict(error: unknown): boolean {
+  return error instanceof PullConflict || (error instanceof Error &&
+    /(?:UNIQUE|FOREIGN KEY|CHECK) constraint failed|SQLITE_CONSTRAINT_(?:UNIQUE|FOREIGNKEY|CHECK)/i.test(error.message));
+}
+
 export async function applyPulledChanges(
   db: WorkoutDatabase,
-  batches: Record<SyncTable, SyncRow<SyncTable>[]>,
+  batches: SyncSnapshot,
   nextCheckpoints: Record<SyncTable, string>,
 ): Promise<{ applied: number; conflicts: number }> {
   let applied = 0;
@@ -150,26 +226,46 @@ export async function applyPulledChanges(
   await db.transaction(async (tx) => {
     await tx.runAsync('INSERT OR IGNORE INTO sync_suppression(user_id) VALUES (?)', tx.userId);
     try {
-      const deleted = [...pushOrder].reverse().flatMap((table) =>
-        batches[table].filter((row) => row.deleted_at !== null).map((row) => ({ table, row })));
-      const live = pushOrder.flatMap((table) =>
-        batches[table].filter((row) => row.deleted_at === null).map((row) => ({ table, row })));
-      for (const { table, row } of [...deleted, ...live]) {
-        if (row.user_id !== tx.userId) throw new Error('Pull retornou dados de outra conta.');
-        if (await hasPending(tx, table, row.id)) { conflicts += 1; continue; }
-        const known = await tx.getFirstAsync<{ updatedAt: string }>(`SELECT remote_updated_at AS updatedAt
-          FROM sync_entity_state WHERE user_id = ? AND table_name = ? AND entity_id = ?`, tx.userId, table, row.id);
-        if (known && Date.parse(known.updatedAt) >= Date.parse(row.updated_at)) continue;
-        if (row.deleted_at) await applyDeleted(tx, table, row);
-        else await applyLive(tx, table, row);
-        await tx.runAsync(`INSERT INTO sync_entity_state
-          (user_id, table_name, entity_id, remote_updated_at, is_deleted) VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(user_id, table_name, entity_id) DO UPDATE SET
-            remote_updated_at = excluded.remote_updated_at, is_deleted = excluded.is_deleted`,
-        tx.userId, table, row.id, row.updated_at, row.deleted_at ? 1 : 0);
-        applied += 1;
+      const pending = await localPendingScopes(tx);
+      const deferred = new Set<SyncTable>();
+      const entries: PullEntry[] = [];
+      const sessionIds = new Map(batches.session_exercises.map((row) => [row.id, row.session_id]));
+      for (const table of pushOrder) {
+        for (const remote of batches[table]) {
+          if (remote.user_id !== tx.userId) throw new Error('Pull retornou dados de outra conta.');
+          const known = await tx.getFirstAsync<{ updatedAt: string }>(`SELECT remote_updated_at AS updatedAt
+            FROM sync_entity_state WHERE user_id = ? AND table_name = ? AND entity_id = ?`, tx.userId, table, remote.id);
+          if (known && compareRevisions(known.updatedAt, remote.updated_at) >= 0) continue;
+          const parent = parentOf(table, remote);
+          const session = table === 'session_sets' && parent ? sessionIds.get(parent) ?? await findSessionId(tx, parent) : null;
+          entries.push({ table, id: remote.id, row: remote.deleted_at ? null : remote, remote,
+            scope: scopeOf(table, remote.id, parent, session) });
+        }
+      }
+      for (const [scope, group] of orderedGroups(entries, 'pull')) {
+        await tx.runAsync('SAVEPOINT sync_group');
+        try {
+          if (pending.has(scope) || group.some(({ table, id }) => pending.has(`${table}:${id}`))) {
+            throw new PullConflict('Grupo tem mudanças locais pendentes.');
+          }
+          for (const { table, id, row } of group) {
+            if (!row && (await affectedScopes(tx, table, id)).some((key) => pending.has(key))) {
+              throw new PullConflict('A exclusão afeta mudanças locais pendentes.');
+            }
+          }
+          await applyGroup(tx, group);
+          applied += group.length;
+        } catch (error) {
+          await tx.runAsync('ROLLBACK TO sync_group');
+          if (!isPullConflict(error)) throw error;
+          for (const entry of group) deferred.add(entry.table);
+          conflicts += 1;
+        } finally {
+          await tx.runAsync('RELEASE sync_group');
+        }
       }
       for (const table of pushOrder) {
+        if (deferred.has(table)) continue;
         await tx.runAsync(`INSERT INTO sync_checkpoints(user_id, table_name, cursor_updated_at)
           VALUES (?, ?, ?) ON CONFLICT(user_id, table_name) DO UPDATE SET cursor_updated_at = excluded.cursor_updated_at`,
         tx.userId, table, nextCheckpoints[table]);
